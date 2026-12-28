@@ -398,3 +398,6 @@ FodyWeavers.xsd
 *.sln.iml
 
 .angular/cache
+
+# Build do Angular/Ionic
+www/

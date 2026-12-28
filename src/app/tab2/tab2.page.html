@@ -1,54 +1,78 @@
-<script async defer
-  src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCgvw_HvPKWDALPND_TFFD6xQbV7DRNW8E">
-</script>
-<ion-content [fullscreen]="true">
-  <div class="proxrua">
-    Vire em: {{proximaRua}}
-  </div>
-  <div class="map-container" *ngIf="mapVisible">
-    <google-map [height]="'100%'" [width]="'100%'" [center]="center" [zoom]="zoom">
-      <map-marker [position]="center"></map-marker>
-      <!-- MARCADORES NO MAPA-->
-      <map-marker
-        *ngFor="let marker of markers"
-        [position]="marker.position"
-        [icon]="marker.icon"
-        (mapClick)="openInfoWindow(marker, infoWindow)">
-      </map-marker>
-      <map-info-window #infoWindow>
-        {{ selectedMarkerInfo }}
-      </map-info-window>
-    </google-map>
-  </div>
-  <!--<app-explore-container name="Tab 2 page">*ngIf="mapVisible"</app-explore-container>-->
-  <div class="popup-container" *ngIf="showPopup">
-    <div class="popup">
-      <p class="info">VOCÊ ESTÁ EM:</p>
-      <h2 class="info" >{{ruaAtual}}</h2>
-      <p class="info">Qual o nível da água?</p>
-      <div class="buttons">
-        <button ion-button (click)="selectLevel(1)">
-          <img src="assets\water_level_0.png" alt="Nível 1">
-        </button>
-        <button ion-button (click)="selectLevel(2)">
-          <img src="assets\water_level_1.png" alt="Nível 2">
-        </button>
-        <button ion-button (click)="selectLevel(3)">
-          <img src="assets\water_level_2.png" alt="Nível 3">
-        </button>
-        <button ion-button (click)="selectLevel(4)">
-          <img src="assets\water_level_3.png" alt="Nível 4">
-        </button>
-        <button ion-button (click)="selectLevel(5)">
-          <img src="assets\water_level_4.png" alt="Nível 5">
-        </button>
-      </div>
-      <a (click)="selectLevel(0)">Não sei ou não quero informar</a>
-    </div>
-  </div>
-  <div class="selected-level" *ngIf="!showPopup">
-    <p class="info">VOCÊ ESTÁ EM:</p>
-    <p class="info">{{ruaAtual}}</p>
-  </div>
-</ion-content>
+<ion-content [scrollY]="false">
+  <div class="map" #map></div>
 
+  <ng-container *ngIf="route; else emptyState">
+    <!-- Próxima instrução -->
+    <header class="nav-card" *ngIf="proximoPasso as passo">
+      <div class="nav-icon">
+        <ion-icon [name]="passo.instruction.includes('esquerda') ? 'arrow-undo' : passo.instruction.includes('direita') ? 'arrow-redo' : 'arrow-up'"></ion-icon>
+      </div>
+      <div class="nav-text">
+        <span class="nav-instruction">{{ passo.instruction }} em</span>
+        <strong class="nav-street">{{ passo.street }}</strong>
+      </div>
+      <span class="demo-badge" *ngIf="route.source === 'demo'">Demo</span>
+    </header>
+
+    <section class="sheet">
+      <div class="grabber"></div>
+
+      <div class="summary">
+        <div class="summary-item">
+          <ion-icon name="walk"></ion-icon>
+          <span><strong>{{ duracao }}</strong> a pé</span>
+        </div>
+        <div class="summary-item">
+          <ion-icon name="trail-sign"></ion-icon>
+          <span><strong>{{ distancia }}</strong></span>
+        </div>
+        <div class="summary-item" [class.summary-item--alert]="route.floodPoints.length">
+          <ion-icon name="water"></ion-icon>
+          <span><strong>{{ route.floodPoints.length }}</strong> {{ route.floodPoints.length === 1 ? 'alerta' : 'alertas' }}</span>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <ng-container *ngIf="selectedLevel === undefined; else thanks">
+        <p class="eyebrow">Você está em</p>
+        <h2 class="street">{{ ruaAtual }}</h2>
+        <p class="question">Como está a água aqui?</p>
+
+        <div class="levels">
+          <button type="button" class="level" *ngFor="let level of levels" (click)="selectLevel(level.value)"
+            [style.--level-color]="level.color">
+            <img [src]="level.image" [alt]="level.label">
+            <span>{{ level.label }}</span>
+          </button>
+        </div>
+
+        <button type="button" class="skip" (click)="selectLevel(0)">Não sei ou prefiro não informar</button>
+      </ng-container>
+
+      <ng-template #thanks>
+        <div class="thanks">
+          <div class="thanks-icon"><ion-icon name="checkmark"></ion-icon></div>
+          <div>
+            <strong>{{ selectedLevel ? 'Obrigado pelo relato!' : 'Tudo bem!' }}</strong>
+            <p *ngIf="selectedLevel">Você informou <b>{{ selectedDescription }}</b> em {{ ruaAtual }}. Isso ajuda quem passa por aqui.</p>
+            <p *ngIf="!selectedLevel">Boa viagem. Avisaremos se houver alagamento no caminho.</p>
+          </div>
+        </div>
+        <button type="button" class="secondary" (click)="newRoute()">
+          <ion-icon name="search"></ion-icon>
+          Nova rota
+        </button>
+      </ng-template>
+    </section>
+  </ng-container>
+
+  <ng-template #emptyState>
+    <section class="sheet empty">
+      <div class="empty-icon"><ion-icon name="navigate"></ion-icon></div>
+      <h2>Nenhuma rota ainda</h2>
+      <p>Busque um destino para ver o caminho mais seguro e os alertas de alagamento.</p>
+      <button type="button" class="primary" (click)="newRoute()">Buscar destino</button>
+    </section>
+  </ng-template>
+</ion-content>

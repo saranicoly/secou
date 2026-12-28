@@ -1,45 +1,57 @@
-<ion-content [fullscreen]="true">
-  <div class="map-container">
-    <google-map [height]="'100%'" [width]="'100%'" [center]="center" [zoom]="zoom">
-      <map-marker [position]="center"></map-marker>
-    </google-map>
-  </div>
+<ion-content [scrollY]="false">
+  <div class="map" #map></div>
 
-  <div class="search-container">
-    <ion-button expand="block" (click)="toggleSearch()" class="search-button">
-      <ion-grid>
-        <ion-row>
-          <ion-col class="text-left">
-            Para onde vamos?
-          </ion-col>
-          <ion-col class="icon-right">
-            <ion-icon name="search-outline" style="color: black;"></ion-icon>
-          </ion-col>
-        </ion-row>
-      </ion-grid>
+  <header class="brand">
+    <img src="assets/header_center.png" alt="Secou?">
+  </header>
+
+  <section class="sheet">
+    <ion-button class="locate" shape="round" color="light" (click)="useCurrentLocation()" aria-label="Usar minha localização">
+      <ion-spinner *ngIf="locating" name="crescent" color="primary"></ion-spinner>
+      <ion-icon *ngIf="!locating" slot="icon-only" name="locate" color="primary"></ion-icon>
     </ion-button>
 
-    <div *ngIf="showSearchForm" class="search-form">
-      <ion-item>
-        <ion-label position="floating">Saída</ion-label>
-        <ion-input [(ngModel)]="saida"></ion-input>
-      </ion-item>
+    <div class="grabber"></div>
+    <h1>Para onde vamos?</h1>
+    <p class="subtitle">Rotas que desviam das ruas alagadas, com relatos de quem está na rua.</p>
 
-      <ion-item>
-        <ion-label position="floating">Destino</ion-label>
-        <ion-input [(ngModel)]="destino"></ion-input>
-      </ion-item> 
-      
-      <div class="form-controls">
-        <ion-item>
-          <ion-label position="floating">Horário</ion-label>
-          <ion-input [(ngModel)]="horario" type="time"></ion-input>
-        </ion-item>
-        <ion-button expand="full" (click)="onSearch()" class="btn2">
-          Vamos!
-        </ion-button>
-      </div>
+    <form class="fields" (ngSubmit)="onSearch()">
+      <div class="route-line" aria-hidden="true"></div>
 
-    </div>
-  </div>
+      <label class="field">
+        <span class="field-icon field-icon--origin"></span>
+        <span class="field-body">
+          <span class="field-label">Saída</span>
+          <input name="saida" [(ngModel)]="saida" placeholder="Minha localização" autocomplete="off">
+        </span>
+      </label>
+
+      <label class="field">
+        <span class="field-icon field-icon--destination"></span>
+        <span class="field-body">
+          <span class="field-label">Destino</span>
+          <input name="destino" [(ngModel)]="destino" placeholder="Ex.: Marco Zero, Recife" autocomplete="off">
+        </span>
+      </label>
+
+      <label class="field field--time">
+        <ion-icon name="time-outline" class="field-time-icon"></ion-icon>
+        <span class="field-body">
+          <span class="field-label">Horário <em>(opcional)</em></span>
+          <input name="horario" [(ngModel)]="horario" type="time">
+        </span>
+      </label>
+
+      <button type="submit" class="cta" [disabled]="loading">
+        <ion-spinner *ngIf="loading" name="crescent"></ion-spinner>
+        <span>{{ loading ? 'Calculando rota segura…' : 'Calcular rota segura' }}</span>
+        <ion-icon *ngIf="!loading" name="arrow-forward"></ion-icon>
+      </button>
+    </form>
+
+    <button type="button" class="demo-link" (click)="openDemo()">
+      <ion-icon name="play-circle"></ion-icon>
+      Ver demonstração em Recife
+    </button>
+  </section>
 </ion-content>

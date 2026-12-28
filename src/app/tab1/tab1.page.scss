@@ -1,72 +1,234 @@
-/* Container do mapa */
-.map-container {
-    height: calc(100vh - 56px); /* Ajusta a altura para deixar espaço para o botão de zoom */
-    width: 100%;
-    position: relative; /* Garante que o container do mapa seja o contexto para posicionamento absoluto */
-}
-  
-/* Container de busca posicionado acima do mapa */
-.search-container {
-    padding: 8px;
-    position: absolute; /* Posiciona o container acima do mapa */
-    top: 70px; /* Ajusta a partir da parte superior, abaixo do cabeçalho */
-    left: 0;
-    right: 0;
-    z-index: 1000; /* Para garantir que o formulário fique sobre o mapa */
-}
-  
-.search-button {
-    --background: #D4D3D3;
-    --color: black; /* Cor do texto do botão */
-    padding: 0;
-    margin: 0;
-    border: none;
-    height: 40px; /* Ajuste a altura do botão conforme necessário */
+.map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
 }
 
-.search-container ion-button {
-    margin-top: 0;
-    display: flex;
-    justify-content: space-between; /* Garante que o texto e o ícone estejam corretamente alinhados */
-    align-items: center;
-    white-space: nowrap; /* Impede que o texto quebre linha */
-    height: 40px; /* Ajusta a altura do botão */
-    font-size: 14px; /* Ajusta o tamanho da fonte */
+/* Logo flutuando sobre o mapa */
+.brand {
+  position: absolute;
+  top: calc(12px + var(--ion-safe-area-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--secou-shadow);
+
+  img {
+    display: block;
+    height: 26px;
+  }
 }
 
-.search-container ion-icon {
-    font-size: 20px; /* Ajusta o tamanho do ícone */
+.locate {
+  position: absolute;
+  right: 16px;
+  top: -64px;
+  --box-shadow: var(--secou-shadow);
+  --padding-start: 0;
+  --padding-end: 0;
+  width: 48px;
+  height: 48px;
+
+  ion-spinner {
+    width: 20px;
+    height: 20px;
+  }
 }
 
-.form-controls {
-    display: flex;
-    flex-direction: column; /* Garante que os itens fiquem em coluna */
+/* Painel inferior */
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 10px 20px 20px;
+  background: var(--secou-surface);
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -10px 40px rgba(15, 26, 61, 0.16);
 }
 
-/* Ajusta a largura do campo Horário e do botão */
-.form-controls ion-item {
-    flex: 1;
-    max-width: 100%; /* Garante que os itens não excedam a largura do container */
-    margin-bottom: 8px; /* Adiciona um espaço entre os itens */
+.grabber {
+  width: 40px;
+  height: 5px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  background: var(--secou-line);
 }
 
-.btn2 {
-    width: 100%; /* Ajusta o botão para ocupar toda a largura do container */
-    height: 40px; /* Ajusta a altura do botão */
-    font-size: 14px; /* Ajusta o tamanho da fonte do botão */
-    --padding-start: 16px; /* Adiciona um padding ao botão */
-    --padding-end: 16px; /* Adiciona um padding ao botão */
+h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--secou-ink);
 }
 
-/* Ajusta a exibição do botão e do ícone */
-.text-left {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
+.subtitle {
+  margin: 2px 0 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--secou-muted);
 }
-  
-.icon-right {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
+
+.fields {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Linha pontilhada ligando saída e destino */
+.route-line {
+  position: absolute;
+  left: 21px;
+  top: 32px;
+  height: 36px;
+  border-left: 2px dotted #b7c3e3;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 14px;
+  border: 1.5px solid var(--secou-line);
+  border-radius: 16px;
+  background: var(--secou-ground);
+  cursor: text;
+  transition: border-color 0.15s, background 0.15s;
+
+  &:focus-within {
+    border-color: var(--secou-blue);
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(61, 108, 242, 0.12);
+  }
+}
+
+.field-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+
+  &--origin {
+    border: 4px solid var(--secou-blue);
+    background: #fff;
+  }
+
+  &--destination {
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    background: var(--secou-ink);
+  }
+}
+
+.field-time-icon {
+  flex: none;
+  font-size: 16px;
+  color: var(--secou-muted);
+  margin-left: -1px;
+}
+
+.field-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--secou-muted);
+
+  em {
+    font-style: normal;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+}
+
+.field input {
+  width: 100%;
+  padding: 2px 0 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--secou-ink);
+
+  &::placeholder {
+    color: #a3acc4;
+    font-weight: 600;
+  }
+}
+
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 54px;
+  margin-top: 4px;
+  border: none;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--secou-blue) 0%, var(--secou-blue-dark) 100%);
+  box-shadow: 0 10px 24px rgba(61, 108, 242, 0.35);
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s, opacity 0.15s;
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:disabled {
+    opacity: 0.85;
+  }
+
+  ion-icon {
+    font-size: 20px;
+  }
+
+  ion-spinner {
+    --color: #fff;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.demo-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--secou-blue);
+  cursor: pointer;
+
+  ion-icon {
+    font-size: 20px;
+  }
 }

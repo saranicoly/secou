@@ -1,162 +1,109 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
-import { DataService } from '../services/data.service'; // Ajuste o caminho conforme necessário
-import { GoogleMap, MapDirectionsService } from '@angular/google-maps';
-import { Router, ActivatedRoute } from '@angular/router';
-import { MapInfoWindow, MapMarker } from '@angular/google-maps';
+import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
+import { Router } from '@angular/router';
+import * as L from 'leaflet';
 import { FloodService } from '../services/flood.service';
-import { AlertController } from '@ionic/angular';
-
-interface MarkerProperties {
-  position: { lat: number, lng: number },
-  label: { color: string, text: string },
-  info: string,
-  icon: any
-};
+import { RouteResult, RouteService } from '../services/route.service';
+import { createMap, destinationIcon, floodIcon, locationIcon } from '../shared/map';
+import { WATER_LEVELS, waterLevel } from '../shared/water-levels';
 
 @Component({
   selector: 'app-tab2',
   templateUrl: 'tab2.page.html',
   styleUrls: ['tab2.page.scss']
 })
-export class Tab2Page implements OnInit {
-  @ViewChild(GoogleMap) map: GoogleMap;
-  showPopup: boolean = true;
-  ruaAtual!: string;
-  proximoPasso!: any;
-  proximaRuaList: string[] = [];
-  proximaRua!: string;
-  receivedData: any;
-  center!: google.maps.LatLngLiteral;
-  zoom: number = 15;
-  directionsRenderer: google.maps.DirectionsResult;
-  active: boolean;
-  flag: boolean; //flag que indica que o redirecionamento veio da pagina 1 (isso indica que o mapa vai ter que ser refeito e a rota calculada)
-  mapVisible:boolean = true;
-  markers: MarkerProperties[] = [];
-  selectedMarkerInfo = '';
+export class Tab2Page implements OnDestroy {
+  @ViewChild('map', { static: true }) mapElement!: ElementRef<HTMLElement>;
 
-  constructor(private dataService: DataService, private route: ActivatedRoute, private floodService : FloodService, private alertController: AlertController) {}
+  readonly levels = WATER_LEVELS;
+  route?: RouteResult;
+  selectedLevel?: number;
 
-  ngOnInit() {
-    this.route.params.subscribe(params => {
-      this.receivedData = this.dataService.getData();
-      this.ruaAtual = this.receivedData[1][0]['legs'][0]['start_address'].split(',')[0];
-      this.proximoPasso = this.receivedData[1][0]['legs'][0]['steps'][1];
-      this.proximaRuaList = this.extractTextsBetweenTags(this.proximoPasso.html_instructions, 'b');
-      this,this.proximaRua = this.proximaRuaList[1];
-      this.flag = this.dataService.getFlag();
-      this.dataService.setFlag(false); //Seta a flag que indica que o fluxo veio da pagina 1 como falso
-      this.center = this.dataService.getCenter();
-      console.log("Dados recebidos da tab1: ", this.receivedData);
-      
-      if (this.active && this.flag){
-        this.calculateAndDisplayRoute();
-      }
-    });
-    this.active = true;
+  private map?: L.Map;
+  private routeLayer = L.layerGroup();
+
+  constructor(
+    private routeService: RouteService,
+    private floodService: FloodService,
+    private router: Router
+  ) {}
+
+  get ruaAtual(): string {
+    return this.route?.origin.split(',')[0] ?? '';
   }
 
-  
-  ngAfterViewInit(): void {
-    this.calculateAndDisplayRoute();
+  get proximoPasso() {
+    return this.route?.steps[0];
   }
 
-  async refreshMap(): Promise<void> {
-    this.markers = [] //Reinicializa os marcadores
-    this.mapVisible = false; 
-    await this.delay(0);
-    this.mapVisible = true;
-    await this.delay(0);
-  }
-  
-  delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+  get distancia(): string {
+    const meters = this.route?.distance ?? 0;
+    return meters >= 1000 ? `${(meters / 1000).toFixed(1).replace('.', ',')} km` : `${meters} m`;
   }
 
-  reduceWaypoints<T>(list: T[]): T[] {
-    while (list.length > 24) {
-      const randomIndex = Math.floor(Math.random() * list.length);
-      list.splice(randomIndex, 1);
+  get duracao(): string {
+    return `${Math.max(1, Math.round((this.route?.duration ?? 0) / 60))} min`;
+  }
+
+  get selectedDescription(): string {
+    return waterLevel(this.selectedLevel).description;
+  }
+
+  ionViewDidEnter() {
+    if (!this.map) {
+      this.map = createMap(this.mapElement.nativeElement);
+      this.routeLayer.addTo(this.map);
     }
-    return list;
+    this.map.invalidateSize();
+
+    // Redesenha só quando uma nova rota foi calculada na aba de busca
+    if (this.routeService.current && this.routeService.current !== this.route) {
+      this.route = this.routeService.current;
+      this.selectedLevel = undefined;
+      this.drawRoute(this.route);
+    }
   }
 
-  async openInfoWindow(marker: any, infoWindow: any) {
-    const alert = await this.alertController.create({
-      header: 'Informações Adicionais',
-      message: 'Ainda não há informações sobre o nível de alagamento para este ponto.',
-      buttons: ['OK']
-    });
-  
-    await alert.present();
+  ngOnDestroy() {
+    this.map?.remove();
   }
 
-  async calculateAndDisplayRoute(): Promise<void> {
-    await this.refreshMap(); //Recarrega um novo mapa
-    console.log(this.ruaAtual);
-    const directionsService = new google.maps.DirectionsService();
-    const directionsRenderer = new google.maps.DirectionsRenderer();
-    directionsRenderer.setMap(this.map.googleMap!);
+  private drawRoute(route: RouteResult) {
+    this.routeLayer.clearLayers();
 
-    //IMPLEMENTACAO DOS WAYPOINTS PARA GARANTIR QUE A ROTA NO FRONT PASSE PELOS PONTOS DA ROTA DO BACK
-    
-    let waypoints = [];
-    
-    const stepsList = this.receivedData[1][0]['legs'][0]['steps'];
-    const streetsGeolocation = this.receivedData[2]
-    const streetsFloodStatus = this.receivedData[0]
-    
-    //Faz a requisicao da rota (O TravelMode deve ser o mesmo usado no back) usando o start_location e o end_location da rota do back
-    directionsService.route(
-      {
-        origin: this.receivedData[1][0]['legs'][0]['start_location'],
-        destination: this.receivedData[1][0]['legs'][0]['end_location'],
-        //waypoints: waypoints,
-        travelMode: google.maps.TravelMode.WALKING
-      },
-      (result, status) => {
-        if (status === 'OK' && result) {
-          directionsRenderer.setDirections(result);
-        } else {
-          console.error(`error fetching directions ${result}`);
-        }
-      }
-    );
+    L.polyline(route.path, { color: '#ffffff', weight: 10, opacity: 0.9 }).addTo(this.routeLayer);
+    const line = L.polyline(route.path, { color: '#3d6cf2', weight: 6 }).addTo(this.routeLayer);
 
-    //IMPLEMENTAÇÃO DOS MARCADORES
-    const image = '..\\..\\assets\\floaded_point.png'
-    for (const street of Object.keys(streetsGeolocation)) {
-      if (streetsFloodStatus[street]) {
-        this.markers.push({
-          position: streetsGeolocation[street],
-          label: { color: streetsFloodStatus[street]?'blue':'green', text: `Marker ${this.markers.length+1}` },
-          info: `Marker ${this.markers.length+1} - Street ${street}`,
-          icon: image
-        });
-      }
-    };
+    L.marker(route.path[0], { icon: locationIcon() }).addTo(this.routeLayer);
+    L.marker(route.path[route.path.length - 1], { icon: destinationIcon() }).addTo(this.routeLayer);
 
+    for (const point of route.floodPoints) {
+      const level = waterLevel(point.level);
+      const when = point.reportedAgo ? `<br><small>Relatado ${point.reportedAgo}</small>` : '';
+      L.marker(point.position, { icon: floodIcon(point.level) })
+        .bindPopup(`<strong>${point.street}</strong>${this.capitalize(level.description)}${when}`)
+        .addTo(this.routeLayer);
+    }
+
+    // Espaço para o cartão de navegação (topo) e o painel inferior
+    const sheetHeight = this.mapElement.nativeElement.parentElement?.querySelector('.sheet')?.clientHeight ?? 320;
+    this.map!.fitBounds(line.getBounds(), { paddingTopLeft: [32, 110], paddingBottomRight: [32, sheetHeight + 24] });
   }
 
   selectLevel(level: number) {
-    this.showPopup = false;
+    this.selectedLevel = level;
     const payload = { street: this.ruaAtual, level: level };
     this.floodService.sendFlood(payload).subscribe(response => {
-    console.log('Response:', response);
+      console.log('Response:', response);
     }, error => {
-    console.error('Error:', error);
+      console.error('Error:', error);
     });
   }
 
-  extractTextsBetweenTags(html: string, tag: string): string[] {
-    const regex = new RegExp(`<${tag}>(.*?)<\/${tag}>`, 'g');
-    const matches: string[] = [];
-    let match;
+  private capitalize(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
 
-    while ((match = regex.exec(html)) !== null) {
-      matches.push(match[1]);
-    }
-
-    return matches;
+  newRoute() {
+    this.router.navigateByUrl('/tabs/tab1');
   }
 }
