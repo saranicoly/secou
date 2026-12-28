@@ -49,7 +49,7 @@
       </button>
     </form>
 
-    <button type="button" class="demo-link" (click)="openDemo()">
+    <button type="button" class="demo-link" (click)="openDemo()" [disabled]="loading">
       <ion-icon name="play-circle"></ion-icon>
       Ver demonstração em Recife
     </button>

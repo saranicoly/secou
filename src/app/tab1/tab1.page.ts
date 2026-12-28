@@ -2,6 +2,7 @@ import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular';
 import * as L from 'leaflet';
+import { DEMO_TRIP } from '../services/demo-route';
 import { LatLng, Place, RouteError, RouteService } from '../services/route.service';
 import { createMap, locationIcon, RECIFE } from '../shared/map';
 
@@ -97,7 +98,7 @@ export class Tab1Page implements OnDestroy {
 
     this.loading = true;
     try {
-      await this.routeService.plan(origin, this.destino.trim(), this.horario, this.position);
+      await this.routeService.plan(origin, { text: this.destino.trim() }, this.horario, this.position);
       this.router.navigateByUrl('/tabs/tab2');
     } catch (error) {
       this.showToast(error instanceof RouteError ? error.message : 'Algo deu errado ao calcular a rota.');
@@ -106,8 +107,16 @@ export class Tab1Page implements OnDestroy {
     }
   }
 
-  openDemo() {
-    this.routeService.useDemo();
+  async openDemo() {
+    this.loading = true;
+    try {
+      await this.routeService.plan(DEMO_TRIP.origin, DEMO_TRIP.destination);
+    } catch (error) {
+      console.warn('Sem conexão, usando a rota de demonstração salva', error);
+      this.routeService.useDemoFallback();
+    } finally {
+      this.loading = false;
+    }
     this.router.navigateByUrl('/tabs/tab2');
   }
 

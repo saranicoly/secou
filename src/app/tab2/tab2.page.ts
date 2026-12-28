@@ -1,8 +1,9 @@
 import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import * as L from 'leaflet';
+import { FloodReportService } from '../services/flood-report.service';
 import { FloodService } from '../services/flood.service';
-import { RouteResult, RouteService } from '../services/route.service';
+import { FloodPoint, RouteOption, RoutePlan, RouteService } from '../services/route.service';
 import { createMap, destinationIcon, floodIcon, locationIcon } from '../shared/map';
 import { WATER_LEVELS, waterLevel } from '../shared/water-levels';
 
@@ -15,7 +16,7 @@ export class Tab2Page implements OnDestroy {
   @ViewChild('map', { static: true }) mapElement!: ElementRef<HTMLElement>;
 
   readonly levels = WATER_LEVELS;
-  route?: RouteResult;
+  plan?: RoutePlan;
   selectedLevel?: number;
 
   private map?: L.Map;
@@ -24,33 +25,36 @@ export class Tab2Page implements OnDestroy {
   constructor(
     private routeService: RouteService,
     private floodService: FloodService,
+    private floodReports: FloodReportService,
     private router: Router
   ) {}
 
+  get selected(): number {
+    return this.routeService.selected;
+  }
+
+  get option(): RouteOption | undefined {
+    return this.routeService.selectedOption;
+  }
+
   get ruaAtual(): string {
-    return this.route?.origin.split(',')[0] ?? '';
+    return this.plan?.origin.split(',')[0] ?? '';
   }
 
   get proximoPasso() {
-    return this.route?.steps[0];
+    return this.option?.steps[0];
   }
 
-  get distancia(): string {
-    const meters = this.route?.distance ?? 0;
-    return meters >= 1000 ? `${(meters / 1000).toFixed(1).replace('.', ',')} km` : `${meters} m`;
-  }
-
-  get duracao(): string {
-    const minutes = Math.max(1, Math.round((this.route?.duration ?? 0) / 60));
-    if (minutes < 60) {
-      return `${minutes} min`;
-    }
-    const rest = minutes % 60;
-    return `${Math.floor(minutes / 60)} h${rest ? ` ${rest}` : ''}`;
+  get hasSimulatedAlerts(): boolean {
+    return !!this.plan?.options.some(option => option.floodPoints.some(flood => flood.simulated));
   }
 
   get selectedDescription(): string {
     return waterLevel(this.selectedLevel).description;
+  }
+
+  private get quickest(): RouteOption | undefined {
+    return this.plan?.options.reduce((a, b) => (b.duration < a.duration ? b : a));
   }
 
   ionViewDidEnter() {
@@ -61,10 +65,10 @@ export class Tab2Page implements OnDestroy {
     this.map.invalidateSize();
 
     // Redesenha só quando uma nova rota foi calculada na aba de busca
-    if (this.routeService.current && this.routeService.current !== this.route) {
-      this.route = this.routeService.current;
+    if (this.routeService.current && this.routeService.current !== this.plan) {
+      this.plan = this.routeService.current;
       this.selectedLevel = undefined;
-      this.drawRoute(this.route);
+      this.drawRoutes(true);
     }
   }
 
@@ -72,43 +76,108 @@ export class Tab2Page implements OnDestroy {
     this.map?.remove();
   }
 
-  private drawRoute(route: RouteResult) {
+  select(index: number) {
+    this.routeService.selected = index;
+    this.drawRoutes(false);
+  }
+
+  optionLabel(option: RouteOption, index: number): string {
+    const quickest = this.quickest!;
+    if (index === 0 && option !== quickest && option.risk < quickest.risk) {
+      return 'Mais segura';
+    }
+    if (index === 0) {
+      return 'Recomendada';
+    }
+    return option === quickest ? 'Mais rápida' : 'Alternativa';
+  }
+
+  // "+5 min" em relação à rota mais rápida
+  extraTime(option: RouteOption): string {
+    const minutes = Math.round((option.duration - this.quickest!.duration) / 60);
+    return minutes > 0 ? `+${minutes} min` : '';
+  }
+
+  alertSummary(option: RouteOption): string {
+    if (!option.floodPoints.length) {
+      return 'Sem alertas';
+    }
+    const count = option.floodPoints.length;
+    const worst = Math.max(...option.floodPoints.map(flood => flood.level ?? 0));
+    const text = `${count} ${count === 1 ? 'alerta' : 'alertas'}`;
+    return worst > 1 ? `${text} · até ${waterLevel(worst).label.toLowerCase()}` : text;
+  }
+
+  distance(option: RouteOption): string {
+    return option.distance >= 1000 ? `${(option.distance / 1000).toFixed(1).replace('.', ',')} km` : `${option.distance} m`;
+  }
+
+  duration(option: RouteOption): string {
+    const minutes = Math.max(1, Math.round(option.duration / 60));
+    if (minutes < 60) {
+      return `${minutes} min`;
+    }
+    const rest = minutes % 60;
+    return `${Math.floor(minutes / 60)} h${rest ? ` ${rest}` : ''}`;
+  }
+
+  private drawRoutes(fit: boolean) {
+    const plan = this.plan!;
+    const selected = plan.options[this.selected];
     this.routeLayer.clearLayers();
 
-    L.polyline(route.path, { color: '#ffffff', weight: 10, opacity: 0.9 }).addTo(this.routeLayer);
-    const line = L.polyline(route.path, { color: '#3d6cf2', weight: 6 }).addTo(this.routeLayer);
+    // Alternativas em cinza por baixo; tocar numa delas a seleciona
+    plan.options.forEach((option, index) => {
+      if (index !== this.selected) {
+        L.polyline(option.path, { color: '#8b95ad', weight: 6, opacity: 0.75, dashArray: '2 10', lineCap: 'round' })
+          .on('click', () => this.select(index))
+          .addTo(this.routeLayer);
+      }
+    });
+    L.polyline(selected.path, { color: '#ffffff', weight: 10, opacity: 0.9 }).addTo(this.routeLayer);
+    L.polyline(selected.path, { color: '#3d6cf2', weight: 6 }).addTo(this.routeLayer);
 
-    L.marker(route.path[0], { icon: locationIcon() }).addTo(this.routeLayer);
-    L.marker(route.path[route.path.length - 1], { icon: destinationIcon() }).addTo(this.routeLayer);
+    L.marker(selected.path[0], { icon: locationIcon() }).addTo(this.routeLayer);
+    L.marker(selected.path[selected.path.length - 1], { icon: destinationIcon() }).addTo(this.routeLayer);
 
-    for (const point of route.floodPoints) {
-      const level = waterLevel(point.level);
-      const when = point.reportedAgo ? `<br><small>Relatado ${point.reportedAgo}</small>` : '';
-      L.marker(point.position, { icon: floodIcon(point.level) })
-        .bindPopup(`<strong>${point.street}</strong>${this.capitalize(level.description)}${when}`)
+    const floods = new Set<FloodPoint>(plan.options.flatMap(option => option.floodPoints));
+    for (const flood of floods) {
+      L.marker(flood.position, { icon: floodIcon(flood.level) })
+        .bindPopup(this.floodPopup(flood))
         .addTo(this.routeLayer);
     }
 
-    // Espaço para o cartão de navegação (topo) e o painel inferior, que só é
-    // renderizado no próximo ciclo depois que `route` é definido
-    setTimeout(() => {
-      const sheetHeight = this.mapElement.nativeElement.parentElement?.querySelector('.sheet')?.clientHeight ?? 320;
-      this.map!.fitBounds(line.getBounds(), { paddingTopLeft: [32, 130], paddingBottomRight: [32, sheetHeight + 32] });
-    });
+    if (fit) {
+      // Espaço para o cartão de navegação (topo) e o painel inferior, que só é
+      // renderizado no próximo ciclo depois que `plan` é definido
+      const bounds = L.latLngBounds(plan.options.flatMap(option => option.path));
+      setTimeout(() => {
+        const sheetHeight = this.mapElement.nativeElement.parentElement?.querySelector('.sheet')?.clientHeight ?? 320;
+        this.map!.fitBounds(bounds, { paddingTopLeft: [32, 130], paddingBottomRight: [32, sheetHeight + 32] });
+      });
+    }
+  }
+
+  private floodPopup(flood: FloodPoint): string {
+    const description = waterLevel(flood.level).description;
+    const minutes = flood.reportedAt ? Math.max(1, Math.round((Date.now() - flood.reportedAt) / 60000)) : undefined;
+    const details = [minutes && `Relatado há ${minutes} min`, flood.simulated && 'simulado'].filter(Boolean).join(' · ');
+    return `<strong>${flood.street}</strong>${description.charAt(0).toUpperCase() + description.slice(1)}`
+      + (details ? `<br><small>${details}</small>` : '');
   }
 
   selectLevel(level: number) {
     this.selectedLevel = level;
+    if (level) {
+      // Fica valendo nas próximas buscas deste aparelho (um relato "Seco" remove o alerta)
+      this.floodReports.add(this.ruaAtual, level, this.option!.path[0]);
+    }
     const payload = { street: this.ruaAtual, level: level };
     this.floodService.sendFlood(payload).subscribe(response => {
       console.log('Response:', response);
     }, error => {
       console.error('Error:', error);
     });
-  }
-
-  private capitalize(text: string): string {
-    return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
   newRoute() {

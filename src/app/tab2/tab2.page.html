@@ -1,7 +1,7 @@
 <ion-content [scrollY]="false">
   <div class="map" #map></div>
 
-  <ng-container *ngIf="route; else emptyState">
+  <ng-container *ngIf="plan && option; else emptyState">
     <!-- Próxima instrução -->
     <header class="nav-card" *ngIf="proximoPasso as passo">
       <div class="nav-icon">
@@ -11,39 +11,41 @@
         <span class="nav-instruction">{{ passo.instruction }} em</span>
         <strong class="nav-street">{{ passo.street }}</strong>
       </div>
-      <span class="demo-badge" *ngIf="route.source === 'demo'">Demo</span>
+      <span class="demo-badge" *ngIf="plan.source === 'demo'">Demo</span>
     </header>
 
     <section class="sheet">
       <div class="grabber"></div>
 
-      <div class="summary">
-        <div class="summary-item">
-          <ion-icon name="walk"></ion-icon>
-          <span><strong>{{ duracao }}</strong> a pé</span>
-        </div>
-        <div class="summary-item">
-          <ion-icon name="trail-sign"></ion-icon>
-          <span><strong>{{ distancia }}</strong></span>
-        </div>
-        <div class="summary-item summary-item--alert" *ngIf="route.floodPoints.length; else noAlerts">
-          <ion-icon name="water"></ion-icon>
-          <span><strong>{{ route.floodPoints.length }}</strong> {{ route.floodPoints.length === 1 ? 'alerta' : 'alertas' }}</span>
-        </div>
-        <ng-template #noAlerts>
-          <div class="summary-item summary-item--clear">
-            <ion-icon name="shield-checkmark"></ion-icon>
-            <span><strong>Sem alertas</strong></span>
-          </div>
-        </ng-template>
+      <p class="eyebrow">{{ plan.options.length > 1 ? 'Rotas sugeridas' : 'Rota sugerida' }}</p>
+      <div class="options">
+        <button type="button" class="option" *ngFor="let item of plan.options; let i = index"
+          [class.option--selected]="i === selected" (click)="select(i)">
+          <span class="option-tag" [class.option-tag--safe]="optionLabel(item, i) === 'Mais segura'">
+            <ion-icon *ngIf="optionLabel(item, i) === 'Mais segura'" name="shield-checkmark"></ion-icon>
+            <ion-icon *ngIf="optionLabel(item, i) === 'Mais rápida'" name="flash"></ion-icon>
+            {{ optionLabel(item, i) }}
+          </span>
+          <span class="option-time">
+            {{ duration(item) }}
+            <small *ngIf="extraTime(item)">{{ extraTime(item) }}</small>
+          </span>
+          <span class="option-meta">{{ distance(item) }} a pé</span>
+          <span class="option-alerts" [class.option-alerts--clear]="!item.floodPoints.length">
+            <ion-icon [name]="item.floodPoints.length ? 'water' : 'checkmark-circle'"></ion-icon>
+            {{ alertSummary(item) }}
+          </span>
+        </button>
       </div>
+      <p class="note" *ngIf="hasSimulatedAlerts">
+        <ion-icon name="information-circle-outline"></ion-icon>
+        Inclui alertas simulados para demonstração
+      </p>
 
       <div class="divider"></div>
 
       <ng-container *ngIf="selectedLevel === undefined; else thanks">
-        <p class="eyebrow">Você está em</p>
-        <h2 class="street">{{ ruaAtual }}</h2>
-        <p class="question">Como está a água aqui?</p>
+        <p class="question">Como está a água em <b>{{ ruaAtual }}</b>?</p>
 
         <div class="levels">
           <button type="button" class="level" *ngFor="let level of levels" (click)="selectLevel(level.value)"
@@ -61,7 +63,7 @@
           <div class="thanks-icon"><ion-icon name="checkmark"></ion-icon></div>
           <div>
             <strong>{{ selectedLevel ? 'Obrigado pelo relato!' : 'Tudo bem!' }}</strong>
-            <p *ngIf="selectedLevel">Você informou <b>{{ selectedDescription }}</b> em {{ ruaAtual }}. Isso ajuda quem passa por aqui.</p>
+            <p *ngIf="selectedLevel">Você informou <b>{{ selectedDescription }}</b> em {{ ruaAtual }}. As próximas rotas vão considerar isso.</p>
             <p *ngIf="!selectedLevel">Boa viagem. Avisaremos se houver alagamento no caminho.</p>
           </div>
         </div>
