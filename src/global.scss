@@ -115,6 +115,43 @@ body {
   }
 }
 
+/* Painéis inferiores arrastáveis (BottomSheetDirective) */
+[appBottomSheet] {
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+
+  &.sheet--dragging {
+    transition: none;
+  }
+
+  > * {
+    transition: opacity 0.2s;
+  }
+
+  // Recolhido: só os elementos marcados com `sheetPeek` (barrinha e título) ficam visíveis
+  &.sheet--collapsed > :not([sheetPeek]):not(.locate) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+[sheetHandle] {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+/* Área de toque maior que a barrinha */
+.grabber[sheetHandle] {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -14px -80px;
+  }
+}
+
 /* Toasts */
 ion-toast.secou-toast {
   --background: var(--secou-ink);

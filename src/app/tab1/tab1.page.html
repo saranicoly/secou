@@ -5,53 +5,78 @@
     <img src="assets/header_center.png" alt="Secou?">
   </header>
 
-  <section class="sheet">
-    <ion-button class="locate" shape="round" color="light" (click)="useCurrentLocation()" aria-label="Usar minha localização">
+  <section class="sheet" appBottomSheet [peek]="70" (collapsedChange)="onSheetCollapsed($event)">
+    <ion-button class="locate" shape="round" color="light" (click)="useCurrentLocation()" aria-label="Use my location">
       <ion-spinner *ngIf="locating" name="crescent" color="primary"></ion-spinner>
       <ion-icon *ngIf="!locating" slot="icon-only" name="locate" color="primary"></ion-icon>
     </ion-button>
 
-    <div class="grabber"></div>
-    <h1>Para onde vamos?</h1>
-    <p class="subtitle">Rotas que desviam das ruas alagadas, com relatos de quem está na rua.</p>
+    <div class="grabber" sheetHandle sheetPeek aria-hidden="true"></div>
+    <h1 sheetHandle sheetPeek>Where to?</h1>
+    <p class="subtitle" sheetHandle>Routes that steer clear of flooded streets, powered by reports from people on the ground.</p>
 
     <form class="fields" (ngSubmit)="onSearch()">
       <div class="route-line" aria-hidden="true"></div>
 
-      <label class="field">
-        <span class="field-icon field-icon--origin"></span>
-        <span class="field-body">
-          <span class="field-label">Saída</span>
-          <input name="saida" [(ngModel)]="saida" placeholder="Minha localização" autocomplete="off">
-        </span>
-      </label>
+      <div class="field-wrap">
+        <label class="field">
+          <span class="field-icon field-icon--origin"></span>
+          <span class="field-body">
+            <span class="field-label">From</span>
+            <input name="saida" [(ngModel)]="saida" (ngModelChange)="onType('saida')" (blur)="onBlur()"
+              placeholder="My location" autocomplete="off">
+          </span>
+          <ion-spinner *ngIf="searching && activeField === 'saida'" name="crescent" class="field-spinner"></ion-spinner>
+        </label>
+        <ng-container *ngTemplateOutlet="suggestionList; context: { field: 'saida' }"></ng-container>
+      </div>
 
-      <label class="field">
-        <span class="field-icon field-icon--destination"></span>
-        <span class="field-body">
-          <span class="field-label">Destino</span>
-          <input name="destino" [(ngModel)]="destino" placeholder="Ex.: Marco Zero, Recife" autocomplete="off">
-        </span>
-      </label>
+      <div class="field-wrap">
+        <label class="field">
+          <span class="field-icon field-icon--destination"></span>
+          <span class="field-body">
+            <span class="field-label">To</span>
+            <input name="destino" [(ngModel)]="destino" (ngModelChange)="onType('destino')" (blur)="onBlur()"
+              placeholder="e.g. Marco Zero, Recife" autocomplete="off">
+          </span>
+          <ion-spinner *ngIf="searching && activeField === 'destino'" name="crescent" class="field-spinner"></ion-spinner>
+        </label>
+        <ng-container *ngTemplateOutlet="suggestionList; context: { field: 'destino' }"></ng-container>
+      </div>
 
       <label class="field field--time">
         <ion-icon name="time-outline" class="field-time-icon"></ion-icon>
         <span class="field-body">
-          <span class="field-label">Horário <em>(opcional)</em></span>
+          <span class="field-label">Departure time <em>(optional)</em></span>
           <input name="horario" [(ngModel)]="horario" type="time">
         </span>
       </label>
 
       <button type="submit" class="cta" [disabled]="loading">
         <ion-spinner *ngIf="loading" name="crescent"></ion-spinner>
-        <span>{{ loading ? 'Calculando rota segura…' : 'Calcular rota segura' }}</span>
+        <span>{{ loading ? 'Finding the safest route…' : 'Find a safe route' }}</span>
         <ion-icon *ngIf="!loading" name="arrow-forward"></ion-icon>
       </button>
     </form>
 
     <button type="button" class="demo-link" (click)="openDemo()" [disabled]="loading">
       <ion-icon name="play-circle"></ion-icon>
-      Ver demonstração em Recife
+      Try the Recife demo
     </button>
   </section>
 </ion-content>
+
+<!-- Sugestões de endereço; abrem para cima para não ficarem atrás do teclado -->
+<ng-template #suggestionList let-field="field">
+  <ul class="suggestions" *ngIf="activeField === field && suggestions.length" role="listbox">
+    <li *ngFor="let suggestion of suggestions">
+      <button type="button" class="suggestion" (mousedown)="$event.preventDefault()" (click)="choose(field, suggestion)">
+        <ion-icon name="location-outline"></ion-icon>
+        <span class="suggestion-text">
+          <strong>{{ suggestion.title }}</strong>
+          <small *ngIf="suggestion.subtitle">{{ suggestion.subtitle }}</small>
+        </span>
+      </button>
+    </li>
+  </ul>
+</ng-template>

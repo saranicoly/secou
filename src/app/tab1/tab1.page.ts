@@ -3,8 +3,14 @@ import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular';
 import * as L from 'leaflet';
 import { DEMO_TRIP } from '../services/demo-route';
+import { PlaceSearchService, PlaceSuggestion } from '../services/place-search.service';
 import { LatLng, Place, RouteError, RouteService } from '../services/route.service';
 import { createMap, locationIcon, RECIFE } from '../shared/map';
+
+type Field = 'saida' | 'destino';
+
+const SUGGEST_DELAY_MS = 300;
+const SUGGEST_MIN_CHARS = 3;
 
 @Component({
   selector: 'app-tab1',
@@ -20,16 +26,24 @@ export class Tab1Page implements OnDestroy {
   loading = false;
   locating = false;
 
+  // Autocomplete
+  activeField?: Field;
+  suggestions: PlaceSuggestion[] = [];
+  searching = false;
+
   private map?: L.Map;
   private marker?: L.Marker;
   private position: LatLng = RECIFE;
-  // Endereço preenchido pelo GPS; enquanto o usuário não editar, usamos as coordenadas exatas
-  private gpsAddress?: string;
   private hasGps = false;
+  // Coordenadas exatas do GPS ou da sugestão escolhida; somem quando o usuário edita o campo
+  private positions: Partial<Record<Field, LatLng>> = {};
+  private suggestTimer?: ReturnType<typeof setTimeout>;
+  private suggestRequest = 0;
 
   constructor(
     private router: Router,
     private routeService: RouteService,
+    private placeSearch: PlaceSearchService,
     private toastController: ToastController
   ) {}
 
@@ -55,6 +69,7 @@ export class Tab1Page implements OnDestroy {
       (position) => {
         this.position = [position.coords.latitude, position.coords.longitude];
         this.hasGps = true;
+        this.positions.saida = this.position;
         this.marker?.setLatLng(this.position);
         this.map?.setView(this.position, 16);
         this.reverseGeocode(this.position);
@@ -70,11 +85,9 @@ export class Tab1Page implements OnDestroy {
   // Geocodificação reversa gratuita (OpenStreetMap / Nominatim)
   async reverseGeocode([lat, lng]: LatLng) {
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=pt-BR`;
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`;
       const { address } = await (await fetch(url)).json();
-      this.saida = [address.road, address.house_number].filter(Boolean).join(', ')
-        + (address.city ? ` - ${address.city}` : '');
-      this.gpsAddress = this.saida;
+      this.saida = [address.road, address.house_number, address.city].filter(Boolean).join(', ');
     } catch (error) {
       console.error('Reverse geocode failed', error);
     } finally {
@@ -82,26 +95,85 @@ export class Tab1Page implements OnDestroy {
     }
   }
 
+  onType(field: Field) {
+    delete this.positions[field];
+    this.activeField = field;
+    clearTimeout(this.suggestTimer);
+
+    const query = this[field].trim();
+    if (query.length < SUGGEST_MIN_CHARS) {
+      this.suggestions = [];
+      this.searching = false;
+      return;
+    }
+    this.searching = true;
+    this.suggestTimer = setTimeout(async () => {
+      // Ignora respostas que chegarem depois de uma busca mais nova
+      const request = ++this.suggestRequest;
+      try {
+        const suggestions = await this.placeSearch.suggest(query, this.position);
+        if (request === this.suggestRequest) {
+          this.suggestions = suggestions;
+        }
+      } catch (error) {
+        console.error('Autocomplete failed', error);
+      } finally {
+        if (request === this.suggestRequest) {
+          this.searching = false;
+        }
+      }
+    }, SUGGEST_DELAY_MS);
+  }
+
+  choose(field: Field, suggestion: PlaceSuggestion) {
+    this[field] = suggestion.label;
+    this.positions[field] = suggestion.position;
+    this.closeSuggestions();
+  }
+
+  onSheetCollapsed(collapsed: boolean) {
+    if (collapsed) {
+      this.closeSuggestions();
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+  }
+
+  // Espera um pouco para o toque numa sugestão ser registrado antes de fechar a lista
+  onBlur() {
+    setTimeout(() => this.closeSuggestions(), 150);
+  }
+
+  private closeSuggestions() {
+    clearTimeout(this.suggestTimer);
+    this.suggestRequest++;
+    this.activeField = undefined;
+    this.suggestions = [];
+    this.searching = false;
+  }
+
   async onSearch() {
-    if (!this.destino.trim()) {
-      this.showToast('Informe para onde você vai.');
+    this.closeSuggestions();
+    const destino = this.destino.trim();
+    if (!destino) {
+      this.showToast('Tell us where you are going.');
       return;
     }
     const saida = this.saida.trim();
     if (!saida && !this.hasGps) {
-      this.showToast('Informe de onde você vai sair.');
+      this.showToast('Tell us where you are starting from.');
       return;
     }
-    const origin: Place = !saida || (this.hasGps && saida === this.gpsAddress)
-      ? { text: saida || 'Minha localização', position: this.position }
-      : { text: saida };
+    const origin: Place = saida
+      ? { text: saida, position: this.positions.saida }
+      : { text: 'My location', position: this.position };
+    const destination: Place = { text: destino, position: this.positions.destino };
 
     this.loading = true;
     try {
-      await this.routeService.plan(origin, { text: this.destino.trim() }, this.horario, this.position);
+      await this.routeService.plan(origin, destination, this.horario, this.position);
       this.router.navigateByUrl('/tabs/tab2');
     } catch (error) {
-      this.showToast(error instanceof RouteError ? error.message : 'Algo deu errado ao calcular a rota.');
+      this.showToast(error instanceof RouteError ? error.message : 'Something went wrong while planning the route.');
     } finally {
       this.loading = false;
     }

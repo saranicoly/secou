@@ -1,4 +1,5 @@
 import { IonicModule } from '@ionic/angular';
+import { BottomSheetDirective } from '../shared/bottom-sheet.directive';
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,6 +15,7 @@ import { Tab1PageRoutingModule } from './tab1-routing.module';
     FormsModule,
     ExploreContainerComponentModule,
     Tab1PageRoutingModule,
+    BottomSheetDirective,
   ],
   declarations: [Tab1Page]
 })

@@ -93,7 +93,7 @@ export class RouteService {
 
     const direct = await this.osrm([from.position, to.position], true);
     if (!direct.length) {
-      throw new RouteError('Não encontramos um caminho a pé entre esses endereços.');
+      throw new RouteError('We could not find a walking route between these places.');
     }
     const fastest = direct[0];
 
@@ -185,7 +185,7 @@ export class RouteService {
       ).pipe(timeout(15000)));
     } catch (error) {
       console.error('OSRM route failed', error);
-      throw new RouteError('Não foi possível calcular a rota agora. Tente novamente.');
+      throw new RouteError('We could not plan the route right now. Please try again.');
     }
 
     return (response.routes ?? []).map((route: any) => {
@@ -217,7 +217,6 @@ export class RouteService {
       .set('format', 'jsonv2')
       .set('q', query)
       .set('countrycodes', 'br')
-      .set('accept-language', 'pt-BR')
       .set('addressdetails', '1')
       .set('limit', '1');
     if (near) {
@@ -232,10 +231,10 @@ export class RouteService {
       );
     } catch (error) {
       console.error('Geocoding failed', error);
-      throw new RouteError('Não foi possível buscar o endereço agora. Tente novamente.');
+      throw new RouteError('We could not look up that address right now. Please try again.');
     }
     if (!results.length) {
-      throw new RouteError(`Não encontramos "${query}". Tente incluir o bairro ou a cidade.`);
+      throw new RouteError(`We could not find "${query}". Try adding the neighborhood or city.`);
     }
 
     const { name, address, lat, lon } = results[0];
@@ -248,17 +247,17 @@ export class RouteService {
 
   private osrmInstruction(type: string, modifier?: string): string {
     if (type === 'continue' || type === 'new name' || modifier === 'straight' || modifier === 'uturn') {
-      return 'Siga em frente';
+      return 'Continue straight';
     }
     if (modifier?.startsWith('slight')) {
-      return modifier.endsWith('left') ? 'Mantenha-se à esquerda' : 'Mantenha-se à direita';
+      return modifier.endsWith('left') ? 'Keep left' : 'Keep right';
     }
     if (modifier?.endsWith('left')) {
-      return 'Vire à esquerda';
+      return 'Turn left';
     }
     if (modifier?.endsWith('right')) {
-      return 'Vire à direita';
+      return 'Turn right';
     }
-    return 'Siga';
+    return 'Continue';
   }
 }

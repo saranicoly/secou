@@ -84,12 +84,12 @@ export class Tab2Page implements OnDestroy {
   optionLabel(option: RouteOption, index: number): string {
     const quickest = this.quickest!;
     if (index === 0 && option !== quickest && option.risk < quickest.risk) {
-      return 'Mais segura';
+      return 'Safest';
     }
     if (index === 0) {
-      return 'Recomendada';
+      return 'Recommended';
     }
-    return option === quickest ? 'Mais rápida' : 'Alternativa';
+    return option === quickest ? 'Fastest' : 'Alternative';
   }
 
   // "+5 min" em relação à rota mais rápida
@@ -100,16 +100,16 @@ export class Tab2Page implements OnDestroy {
 
   alertSummary(option: RouteOption): string {
     if (!option.floodPoints.length) {
-      return 'Sem alertas';
+      return 'No alerts';
     }
     const count = option.floodPoints.length;
     const worst = Math.max(...option.floodPoints.map(flood => flood.level ?? 0));
-    const text = `${count} ${count === 1 ? 'alerta' : 'alertas'}`;
-    return worst > 1 ? `${text} · até ${waterLevel(worst).label.toLowerCase()}` : text;
+    const text = `${count} ${count === 1 ? 'alert' : 'alerts'}`;
+    return worst > 1 ? `${text} · up to ${waterLevel(worst).label.toLowerCase()}` : text;
   }
 
   distance(option: RouteOption): string {
-    return option.distance >= 1000 ? `${(option.distance / 1000).toFixed(1).replace('.', ',')} km` : `${option.distance} m`;
+    return option.distance >= 1000 ? `${(option.distance / 1000).toFixed(1)} km` : `${option.distance} m`;
   }
 
   duration(option: RouteOption): string {
@@ -118,7 +118,7 @@ export class Tab2Page implements OnDestroy {
       return `${minutes} min`;
     }
     const rest = minutes % 60;
-    return `${Math.floor(minutes / 60)} h${rest ? ` ${rest}` : ''}`;
+    return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ''}`;
   }
 
   private drawRoutes(fit: boolean) {
@@ -161,7 +161,7 @@ export class Tab2Page implements OnDestroy {
   private floodPopup(flood: FloodPoint): string {
     const description = waterLevel(flood.level).description;
     const minutes = flood.reportedAt ? Math.max(1, Math.round((Date.now() - flood.reportedAt) / 60000)) : undefined;
-    const details = [minutes && `Relatado há ${minutes} min`, flood.simulated && 'simulado'].filter(Boolean).join(' · ');
+    const details = [minutes && `Reported ${minutes} min ago`, flood.simulated && 'simulated'].filter(Boolean).join(' · ');
     return `<strong>${flood.street}</strong>${description.charAt(0).toUpperCase() + description.slice(1)}`
       + (details ? `<br><small>${details}</small>` : '');
   }
