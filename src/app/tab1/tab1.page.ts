@@ -2,7 +2,7 @@ import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular';
 import * as L from 'leaflet';
-import { LatLng, RouteService } from '../services/route.service';
+import { LatLng, Place, RouteError, RouteService } from '../services/route.service';
 import { createMap, locationIcon, RECIFE } from '../shared/map';
 
 @Component({
@@ -22,6 +22,9 @@ export class Tab1Page implements OnDestroy {
   private map?: L.Map;
   private marker?: L.Marker;
   private position: LatLng = RECIFE;
+  // Endereço preenchido pelo GPS; enquanto o usuário não editar, usamos as coordenadas exatas
+  private gpsAddress?: string;
+  private hasGps = false;
 
   constructor(
     private router: Router,
@@ -50,6 +53,7 @@ export class Tab1Page implements OnDestroy {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         this.position = [position.coords.latitude, position.coords.longitude];
+        this.hasGps = true;
         this.marker?.setLatLng(this.position);
         this.map?.setView(this.position, 16);
         this.reverseGeocode(this.position);
@@ -69,6 +73,7 @@ export class Tab1Page implements OnDestroy {
       const { address } = await (await fetch(url)).json();
       this.saida = [address.road, address.house_number].filter(Boolean).join(', ')
         + (address.city ? ` - ${address.city}` : '');
+      this.gpsAddress = this.saida;
     } catch (error) {
       console.error('Reverse geocode failed', error);
     } finally {
@@ -81,15 +86,24 @@ export class Tab1Page implements OnDestroy {
       this.showToast('Informe para onde você vai.');
       return;
     }
-    this.loading = true;
-    const origin = this.saida.trim() || this.position.join(',');
-    const route = await this.routeService.plan(origin, this.destino.trim(), this.horario);
-    this.loading = false;
-
-    if (route.source === 'demo') {
-      this.showToast('Servidor indisponível no momento — mostrando a rota de demonstração.');
+    const saida = this.saida.trim();
+    if (!saida && !this.hasGps) {
+      this.showToast('Informe de onde você vai sair.');
+      return;
     }
-    this.router.navigateByUrl('/tabs/tab2');
+    const origin: Place = !saida || (this.hasGps && saida === this.gpsAddress)
+      ? { text: saida || 'Minha localização', position: this.position }
+      : { text: saida };
+
+    this.loading = true;
+    try {
+      await this.routeService.plan(origin, this.destino.trim(), this.horario, this.position);
+      this.router.navigateByUrl('/tabs/tab2');
+    } catch (error) {
+      this.showToast(error instanceof RouteError ? error.message : 'Algo deu errado ao calcular a rota.');
+    } finally {
+      this.loading = false;
+    }
   }
 
   openDemo() {

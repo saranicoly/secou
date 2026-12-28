@@ -22,7 +22,8 @@ export interface FloodPoint {
 }
 
 export interface RouteResult {
-  source: 'live' | 'demo';
+  // live: backend do Secou (com alagamentos) · osm: rota calculada no OpenStreetMap · demo: rota fixa de Recife
+  source: 'live' | 'osm' | 'demo';
   origin: string;
   destination: string;
   distance: number; // metros
@@ -32,6 +33,18 @@ export interface RouteResult {
   floodPoints: FloodPoint[];
 }
 
+export interface Place {
+  text: string;
+  // Coordenadas exatas, quando o endereço veio do GPS
+  position?: LatLng;
+}
+
+// Erro com mensagem pronta para mostrar ao usuário
+export class RouteError extends Error {}
+
+// Roteamento a pé gratuito (OSRM sobre dados do OpenStreetMap)
+const OSRM_URL = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot';
+
 @Injectable({
   providedIn: 'root'
 })
@@ -40,23 +53,127 @@ export class RouteService {
 
   constructor(private http: HttpClient) {}
 
-  // Tenta o backend real; se ele falhar ou demorar demais, usa a rota de demonstração.
-  async plan(origin: string, destination: string, time?: string): Promise<RouteResult> {
-    let params = new HttpParams().set('origin', origin).set('destination', destination);
+  // Tenta o backend do Secou (que traz os alagamentos); se ele falhar, calcula a rota
+  // direto no OpenStreetMap. `near` prioriza endereços perto do usuário.
+  async plan(origin: Place, destination: string, time?: string, near?: LatLng): Promise<RouteResult> {
+    try {
+      this.current = await this.planWithBackend(origin, destination, time);
+    } catch (error) {
+      console.warn('Backend indisponível, calculando rota pelo OpenStreetMap', error);
+      this.current = await this.planWithOsm(origin, destination, near);
+    }
+    return this.current;
+  }
+
+  private async planWithBackend(origin: Place, destination: string, time?: string): Promise<RouteResult> {
+    let params = new HttpParams()
+      .set('origin', origin.position ? origin.position.join(',') : origin.text)
+      .set('destination', destination);
     if (time) {
       params = params.set('time', time.replace(':', ''));
     }
+    const response = await firstValueFrom(
+      this.http.post(`${environment.apiUrl}/get_route`, null, { params }).pipe(timeout(8000))
+    );
+    return this.parseBackend(response);
+  }
 
+  private async planWithOsm(origin: Place, destination: string, near?: LatLng): Promise<RouteResult> {
+    const [from, to] = await Promise.all([
+      origin.position ? { label: origin.text, position: origin.position } : this.geocode(origin.text, near),
+      this.geocode(destination, near),
+    ]);
+
+    let route;
     try {
-      const response = await firstValueFrom(
-        this.http.post(`${environment.apiUrl}/get_route`, null, { params }).pipe(timeout(15000))
+      const coords = [from.position, to.position].map(([lat, lng]) => `${lng},${lat}`).join(';');
+      const response: any = await firstValueFrom(
+        this.http.get(`${OSRM_URL}/${coords}?overview=full&geometries=geojson&steps=true`).pipe(timeout(15000))
       );
-      this.current = this.parseBackend(response);
+      route = response.routes[0];
     } catch (error) {
-      console.warn('Backend indisponível, usando rota de demonstração', error);
-      this.current = DEMO_ROUTE;
+      console.error('OSRM route failed', error);
+      throw new RouteError('Não foi possível calcular a rota agora. Tente novamente.');
     }
-    return this.current;
+    if (!route) {
+      throw new RouteError('Não encontramos um caminho a pé entre esses endereços.');
+    }
+
+    const steps: RouteStep[] = [];
+    for (const step of route.legs[0].steps) {
+      const { type, modifier, location } = step.maneuver;
+      if (!step.name || type === 'depart' || type === 'arrive' || steps[steps.length - 1]?.street === step.name) {
+        continue;
+      }
+      steps.push({
+        instruction: this.osrmInstruction(type, modifier),
+        street: step.name,
+        distance: Math.round(step.distance),
+        position: [location[1], location[0]],
+      });
+    }
+
+    return {
+      source: 'osm',
+      origin: from.label,
+      destination: to.label,
+      distance: Math.round(route.distance),
+      duration: Math.round(route.duration),
+      path: route.geometry.coordinates.map(([lng, lat]: LatLng) => [lat, lng]),
+      steps,
+      floodPoints: [],
+    };
+  }
+
+  // Busca de endereços gratuita (OpenStreetMap / Nominatim)
+  private async geocode(query: string, near?: LatLng): Promise<{ label: string, position: LatLng }> {
+    let params = new HttpParams()
+      .set('format', 'jsonv2')
+      .set('q', query)
+      .set('countrycodes', 'br')
+      .set('accept-language', 'pt-BR')
+      .set('addressdetails', '1')
+      .set('limit', '1');
+    if (near) {
+      const [lat, lng] = near;
+      params = params.set('viewbox', [lng - 0.3, lat + 0.3, lng + 0.3, lat - 0.3].join(','));
+    }
+
+    let results: any[];
+    try {
+      results = await firstValueFrom(
+        this.http.get<any[]>('https://nominatim.openstreetmap.org/search', { params }).pipe(timeout(10000))
+      );
+    } catch (error) {
+      console.error('Geocoding failed', error);
+      throw new RouteError('Não foi possível buscar o endereço agora. Tente novamente.');
+    }
+    if (!results.length) {
+      throw new RouteError(`Não encontramos "${query}". Tente incluir o bairro ou a cidade.`);
+    }
+
+    const { name, address, lat, lon } = results[0];
+    const street = [address?.road, address?.house_number].filter(Boolean).join(', ');
+    return {
+      label: [name || street || query, address?.city ?? address?.town].filter(Boolean).join(', '),
+      position: [Number(lat), Number(lon)],
+    };
+  }
+
+  private osrmInstruction(type: string, modifier?: string): string {
+    if (type === 'continue' || type === 'new name' || modifier === 'straight' || modifier === 'uturn') {
+      return 'Siga em frente';
+    }
+    if (modifier?.startsWith('slight')) {
+      return modifier.endsWith('left') ? 'Mantenha-se à esquerda' : 'Mantenha-se à direita';
+    }
+    if (modifier?.endsWith('left')) {
+      return 'Vire à esquerda';
+    }
+    if (modifier?.endsWith('right')) {
+      return 'Vire à direita';
+    }
+    return 'Siga';
   }
 
   useDemo(): RouteResult {

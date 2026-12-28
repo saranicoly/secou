@@ -26,10 +26,16 @@
           <ion-icon name="trail-sign"></ion-icon>
           <span><strong>{{ distancia }}</strong></span>
         </div>
-        <div class="summary-item" [class.summary-item--alert]="route.floodPoints.length">
+        <div class="summary-item summary-item--alert" *ngIf="route.floodPoints.length; else noAlerts">
           <ion-icon name="water"></ion-icon>
           <span><strong>{{ route.floodPoints.length }}</strong> {{ route.floodPoints.length === 1 ? 'alerta' : 'alertas' }}</span>
         </div>
+        <ng-template #noAlerts>
+          <div class="summary-item summary-item--clear">
+            <ion-icon name="shield-checkmark"></ion-icon>
+            <span><strong>Sem alertas</strong></span>
+          </div>
+        </ng-template>
       </div>
 
       <div class="divider"></div>

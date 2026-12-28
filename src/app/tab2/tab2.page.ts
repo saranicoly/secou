@@ -41,7 +41,12 @@ export class Tab2Page implements OnDestroy {
   }
 
   get duracao(): string {
-    return `${Math.max(1, Math.round((this.route?.duration ?? 0) / 60))} min`;
+    const minutes = Math.max(1, Math.round((this.route?.duration ?? 0) / 60));
+    if (minutes < 60) {
+      return `${minutes} min`;
+    }
+    const rest = minutes % 60;
+    return `${Math.floor(minutes / 60)} h${rest ? ` ${rest}` : ''}`;
   }
 
   get selectedDescription(): string {
@@ -84,9 +89,12 @@ export class Tab2Page implements OnDestroy {
         .addTo(this.routeLayer);
     }
 
-    // Espaço para o cartão de navegação (topo) e o painel inferior
-    const sheetHeight = this.mapElement.nativeElement.parentElement?.querySelector('.sheet')?.clientHeight ?? 320;
-    this.map!.fitBounds(line.getBounds(), { paddingTopLeft: [32, 110], paddingBottomRight: [32, sheetHeight + 24] });
+    // Espaço para o cartão de navegação (topo) e o painel inferior, que só é
+    // renderizado no próximo ciclo depois que `route` é definido
+    setTimeout(() => {
+      const sheetHeight = this.mapElement.nativeElement.parentElement?.querySelector('.sheet')?.clientHeight ?? 320;
+      this.map!.fitBounds(line.getBounds(), { paddingTopLeft: [32, 130], paddingBottomRight: [32, sheetHeight + 32] });
+    });
   }
 
   selectLevel(level: number) {
